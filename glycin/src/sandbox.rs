@@ -663,6 +663,14 @@ impl Sandbox {
             }
         }
 
+        // Fluffy's libc calls pidfd_open as every program starts, for its index
+        // of /sw.  Told that there is no such call, as an older kernel says, it
+        // does without the index.
+        filter.add_rule(
+            ScmpAction::Errno(libc::ENOSYS),
+            ScmpSyscall::from_name("pidfd_open")?,
+        )?;
+
         Ok(filter)
     }
 
