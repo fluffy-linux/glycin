@@ -293,10 +293,10 @@ impl Sandbox {
             // change working directory to something that exists
             "--chdir",
             "/",
-            // Make /usr available as read only
+            // Make every package available as read only
             "--ro-bind",
-            "/usr",
-            "/usr",
+            "/sw",
+            "/sw",
             // Make tmpfs dev available
             "--dev",
             "/dev",
@@ -349,7 +349,7 @@ impl Sandbox {
             command.arg(dest);
         }
 
-        let mut mounted_paths = Vec::<PathBuf>::new();
+        let mut mounted_paths = vec![PathBuf::from("/sw")];
         let mut mount = |command: &mut Command, way: &str, path: &Path| {
             if path.is_symlink() {
                 if !mounted_paths.iter().any(|x| path.starts_with(x)) {
@@ -427,9 +427,9 @@ impl Sandbox {
             mount(&mut command, "--ro-bind", dir);
         }
 
-        // Make loader binary available if not in /usr. This is useful for testing and
+        // Make loader binary available if not in /sw. This is useful for testing and
         // adding loaders in user (/home) configurations.
-        if !self.exec().starts_with("/usr") {
+        if !self.exec().starts_with("/sw") {
             mount(&mut command, "--ro-bind", self.exec());
         }
 
@@ -702,7 +702,7 @@ impl Sandbox {
         let config_entry = ConfigEntry::Loader(ImageLoaderConfig {
             // The binary is not really relevant, since sandbox is also assumed to work, if the
             // binary does not exist.
-            exec: PathBuf::from("/usr/bin/true"),
+            exec: PathBuf::from("/sw/coreutils/bin/true"),
             expose_base_dir: false,
             fontconfig: false,
         });

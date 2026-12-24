@@ -57,7 +57,7 @@ unsafe fn font_dirs(config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
         Some(
             font_dirs
                 .into_iter()
-                .filter(|x| !x.starts_with("/usr/"))
+                .filter(|x| !x.starts_with("/sw/"))
                 .collect(),
         )
     }
