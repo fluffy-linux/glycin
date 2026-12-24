@@ -1,4 +1,4 @@
-#!/bin/sh -ex
+#!/sw/bash/bin/sh -ex
 
 cd "$MESON_PROJECT_DIST_ROOT"
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/sw/python/bin/python3
 
 """
 Rewrite CONFIG_FILE in DESTDIR such that Exec points into DESTDIR
