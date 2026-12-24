@@ -9,6 +9,7 @@ endif
 
 cargo_build = custom_target(
     'glycin-thumbnailer',
+    depends: get_option('libglycin') ? [libglycin_copy_library] : [],
     build_by_default: true,
     build_always_stale: true,
     output: 'glycin-thumbnailer-bin',
