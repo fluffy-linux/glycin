@@ -615,7 +615,11 @@ impl Sandbox {
         .saturating_sub(1024 * 1024 * 200);
 
         // Allow usage of 80% of considered memory
-        (mem_considered as f64 * 0.8) as resource::rlim_t
+        let limit = (mem_considered as f64 * 0.8) as resource::rlim_t;
+
+        // But at least 1 GB, as when the available memory isn't known: the limit is
+        // for address space, of which a loader reserves far more than it uses
+        resource::rlim_t::max(limit, const { (1024 as resource::rlim_t).pow(3) })
     }
 
     /// Set memory limit for the current process
