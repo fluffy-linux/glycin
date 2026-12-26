@@ -300,18 +300,27 @@ impl Pool {
         Ok((pp, usage_tracker))
     }
 
+    /// End the loaders and editors that nobody has used for a while
     pub(crate) async fn clean_loaders(self: Arc<Self>) {
-        tracing::debug!("Cleaning up loaders");
-        let mut loader_map = self.loaders.lock().await;
+        tracing::debug!("Cleaning up loaders and editors");
+        self.clean(&self.loaders).await;
+        self.clean(&self.editors).await;
+    }
 
-        for (cfg, loaders) in loader_map.iter_mut() {
-            loaders.retain(|loader| {
-                let n_users = loader.n_users();
-                let idle = loader.last_use.lock().unwrap().elapsed();
+    async fn clean<P: ZbusProxy<'static> + 'static>(
+        &self,
+        pooled_processes: &AsyncMutex<BTreeMap<ConfigEntryHash, Vec<Arc<PooledProcess<P>>>>>,
+    ) {
+        let mut process_map = pooled_processes.lock().await;
+
+        for (cfg, processes) in process_map.iter_mut() {
+            processes.retain(|process| {
+                let n_users = process.n_users();
+                let idle = process.last_use.lock().unwrap().elapsed();
                 let drop = n_users == 0 && idle > self.config.loader_retention_time;
 
                 tracing::debug!(
-                    "Loader {:?}: drop {drop} users {n_users} (max {}), idle {idle:?} (max {:?})",
+                    "Loader/editor {:?}: drop {drop} users {n_users} (max {}), idle {idle:?} (max {:?})",
                     cfg.exec(),
                     self.config.max_parallel_operations,
                     self.config.loader_retention_time
@@ -319,9 +328,9 @@ impl Pool {
 
                 if drop {
                     tracing::debug!(
-                        "Dropping loader {:?} {}",
+                        "Dropping loader/editor {:?} {}",
                         cfg.exec(),
-                        Arc::strong_count(&loader.process)
+                        Arc::strong_count(&process.process)
                     )
                 }
                 !drop
