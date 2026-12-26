@@ -343,6 +343,7 @@ s! {
         pub ut_exit: __exit_status,
 
         #[cfg(any(
+            target_arch = "wasm64",
             target_arch = "aarch64",
             target_arch = "s390x",
             target_arch = "loongarch64",
@@ -350,6 +351,7 @@ s! {
         ))]
         pub ut_session: c_long,
         #[cfg(any(
+            target_arch = "wasm64",
             target_arch = "aarch64",
             target_arch = "s390x",
             target_arch = "loongarch64",
@@ -358,6 +360,7 @@ s! {
         pub ut_tv: crate::timeval,
 
         #[cfg(not(any(
+            target_arch = "wasm64",
             target_arch = "aarch64",
             target_arch = "s390x",
             target_arch = "loongarch64",
@@ -365,6 +368,7 @@ s! {
         )))]
         pub ut_session: i32,
         #[cfg(not(any(
+            target_arch = "wasm64",
             target_arch = "aarch64",
             target_arch = "s390x",
             target_arch = "loongarch64",
@@ -1254,6 +1258,7 @@ cfg_if! {
         pub use self::b32::*;
     } else if #[cfg(any(
         target_arch = "x86_64",
+        target_arch = "wasm64",
         target_arch = "aarch64",
         target_arch = "powerpc64",
         target_arch = "mips64",

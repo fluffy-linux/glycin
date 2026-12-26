@@ -108,6 +108,7 @@ fn open_via_syscall(path: &CStr, oflags: OFlags, mode: Mode) -> io::Result<Owned
     // Linux on aarch64, loongarch64 and riscv64 has no `open` syscall so use
     // `openat`.
     #[cfg(any(
+        target_arch = "wasm64",
         target_arch = "aarch64",
         target_arch = "riscv32",
         target_arch = "riscv64",
@@ -120,6 +121,7 @@ fn open_via_syscall(path: &CStr, oflags: OFlags, mode: Mode) -> io::Result<Owned
 
     // Use the `open` syscall.
     #[cfg(not(any(
+        target_arch = "wasm64",
         target_arch = "aarch64",
         target_arch = "riscv32",
         target_arch = "riscv64",

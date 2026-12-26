@@ -799,6 +799,17 @@ impl Sandbox {
             ScmpSyscall::from_name("pidfd_open")?,
         )?;
 
+        // Two calls more on WebAssembly: ld.so asks the kernel for an instance of
+        // each library's code, a call that has no name yet, and glibc writes the
+        // changed pages of a shared mapping back, here a picture's.
+        #[cfg(target_arch = "wasm64")]
+        for syscall in [
+            ScmpSyscall::from_raw_syscall(1000),
+            ScmpSyscall::from_name("pwrite64")?,
+        ] {
+            filter.add_rule(ScmpAction::Allow, syscall)?;
+        }
+
         Ok(filter)
     }
 

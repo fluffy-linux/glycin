@@ -6,7 +6,10 @@ use crate::{
     off_t,
 };
 
+#[cfg(target_arch = "aarch64")]
 pub type wchar_t = u32;
+#[cfg(target_arch = "wasm64")]
+pub type wchar_t = i32;
 pub type nlink_t = u32;
 pub type blksize_t = i32;
 pub type suseconds_t = i64;
@@ -223,7 +226,7 @@ s! {
     }
 
     pub struct user_fpsimd_struct {
-        pub vregs: [crate::__uint128_t; 32],
+        pub vregs: [u128; 32],
         pub fpsr: c_uint,
         pub fpcr: c_uint,
     }
@@ -526,39 +529,39 @@ pub const FFDLY: crate::tcflag_t = 0o100000;
 pub const VTDLY: crate::tcflag_t = 0o040000;
 pub const XTABS: crate::tcflag_t = 0o014000;
 
-pub const B0: crate::speed_t = 0o000000;
-pub const B50: crate::speed_t = 0o000001;
-pub const B75: crate::speed_t = 0o000002;
-pub const B110: crate::speed_t = 0o000003;
-pub const B134: crate::speed_t = 0o000004;
-pub const B150: crate::speed_t = 0o000005;
-pub const B200: crate::speed_t = 0o000006;
-pub const B300: crate::speed_t = 0o000007;
-pub const B600: crate::speed_t = 0o000010;
-pub const B1200: crate::speed_t = 0o000011;
-pub const B1800: crate::speed_t = 0o000012;
-pub const B2400: crate::speed_t = 0o000013;
-pub const B4800: crate::speed_t = 0o000014;
-pub const B9600: crate::speed_t = 0o000015;
-pub const B19200: crate::speed_t = 0o000016;
-pub const B38400: crate::speed_t = 0o000017;
+pub const B0: crate::speed_t = if cfg!(target_arch = "wasm64") { 0 } else { 0o000000 };
+pub const B50: crate::speed_t = if cfg!(target_arch = "wasm64") { 50 } else { 0o000001 };
+pub const B75: crate::speed_t = if cfg!(target_arch = "wasm64") { 75 } else { 0o000002 };
+pub const B110: crate::speed_t = if cfg!(target_arch = "wasm64") { 110 } else { 0o000003 };
+pub const B134: crate::speed_t = if cfg!(target_arch = "wasm64") { 134 } else { 0o000004 };
+pub const B150: crate::speed_t = if cfg!(target_arch = "wasm64") { 150 } else { 0o000005 };
+pub const B200: crate::speed_t = if cfg!(target_arch = "wasm64") { 200 } else { 0o000006 };
+pub const B300: crate::speed_t = if cfg!(target_arch = "wasm64") { 300 } else { 0o000007 };
+pub const B600: crate::speed_t = if cfg!(target_arch = "wasm64") { 600 } else { 0o000010 };
+pub const B1200: crate::speed_t = if cfg!(target_arch = "wasm64") { 1200 } else { 0o000011 };
+pub const B1800: crate::speed_t = if cfg!(target_arch = "wasm64") { 1800 } else { 0o000012 };
+pub const B2400: crate::speed_t = if cfg!(target_arch = "wasm64") { 2400 } else { 0o000013 };
+pub const B4800: crate::speed_t = if cfg!(target_arch = "wasm64") { 4800 } else { 0o000014 };
+pub const B9600: crate::speed_t = if cfg!(target_arch = "wasm64") { 9600 } else { 0o000015 };
+pub const B19200: crate::speed_t = if cfg!(target_arch = "wasm64") { 19200 } else { 0o000016 };
+pub const B38400: crate::speed_t = if cfg!(target_arch = "wasm64") { 38400 } else { 0o000017 };
 pub const EXTA: crate::speed_t = B19200;
 pub const EXTB: crate::speed_t = B38400;
-pub const B57600: crate::speed_t = 0o010001;
-pub const B115200: crate::speed_t = 0o010002;
-pub const B230400: crate::speed_t = 0o010003;
-pub const B460800: crate::speed_t = 0o010004;
-pub const B500000: crate::speed_t = 0o010005;
-pub const B576000: crate::speed_t = 0o010006;
-pub const B921600: crate::speed_t = 0o010007;
-pub const B1000000: crate::speed_t = 0o010010;
-pub const B1152000: crate::speed_t = 0o010011;
-pub const B1500000: crate::speed_t = 0o010012;
-pub const B2000000: crate::speed_t = 0o010013;
-pub const B2500000: crate::speed_t = 0o010014;
-pub const B3000000: crate::speed_t = 0o010015;
-pub const B3500000: crate::speed_t = 0o010016;
-pub const B4000000: crate::speed_t = 0o010017;
+pub const B57600: crate::speed_t = if cfg!(target_arch = "wasm64") { 57600 } else { 0o010001 };
+pub const B115200: crate::speed_t = if cfg!(target_arch = "wasm64") { 115200 } else { 0o010002 };
+pub const B230400: crate::speed_t = if cfg!(target_arch = "wasm64") { 230400 } else { 0o010003 };
+pub const B460800: crate::speed_t = if cfg!(target_arch = "wasm64") { 460800 } else { 0o010004 };
+pub const B500000: crate::speed_t = if cfg!(target_arch = "wasm64") { 500000 } else { 0o010005 };
+pub const B576000: crate::speed_t = if cfg!(target_arch = "wasm64") { 576000 } else { 0o010006 };
+pub const B921600: crate::speed_t = if cfg!(target_arch = "wasm64") { 921600 } else { 0o010007 };
+pub const B1000000: crate::speed_t = if cfg!(target_arch = "wasm64") { 1000000 } else { 0o010010 };
+pub const B1152000: crate::speed_t = if cfg!(target_arch = "wasm64") { 1152000 } else { 0o010011 };
+pub const B1500000: crate::speed_t = if cfg!(target_arch = "wasm64") { 1500000 } else { 0o010012 };
+pub const B2000000: crate::speed_t = if cfg!(target_arch = "wasm64") { 2000000 } else { 0o010013 };
+pub const B2500000: crate::speed_t = if cfg!(target_arch = "wasm64") { 2500000 } else { 0o010014 };
+pub const B3000000: crate::speed_t = if cfg!(target_arch = "wasm64") { 3000000 } else { 0o010015 };
+pub const B3500000: crate::speed_t = if cfg!(target_arch = "wasm64") { 3500000 } else { 0o010016 };
+pub const B4000000: crate::speed_t = if cfg!(target_arch = "wasm64") { 4000000 } else { 0o010017 };
 
 pub const VEOL: usize = 11;
 pub const VEOL2: usize = 16;

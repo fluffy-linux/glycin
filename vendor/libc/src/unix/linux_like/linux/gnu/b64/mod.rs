@@ -71,6 +71,7 @@ s! {
         pub sem_perm: ipc_perm,
         pub sem_otime: crate::time_t,
         #[cfg(not(any(
+            target_arch = "wasm64",
             target_arch = "aarch64",
             target_arch = "loongarch64",
             target_arch = "mips64",
@@ -83,6 +84,7 @@ s! {
         __reserved: Padding<crate::__syscall_ulong_t>,
         pub sem_ctime: crate::time_t,
         #[cfg(not(any(
+            target_arch = "wasm64",
             target_arch = "aarch64",
             target_arch = "loongarch64",
             target_arch = "mips64",
@@ -183,7 +185,7 @@ pub const __SIZEOF_PTHREAD_RWLOCKATTR_T: usize = 8;
 pub const O_LARGEFILE: c_int = 0;
 
 cfg_if! {
-    if #[cfg(target_arch = "aarch64")] {
+    if #[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))] {
         mod aarch64;
         pub use self::aarch64::*;
     } else if #[cfg(any(target_arch = "powerpc64"))] {

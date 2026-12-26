@@ -27,6 +27,7 @@ pub mod ctypes {
     pub type c_char = c_uchar;
     #[cfg(any(
         target_arch = "loongarch64",
+        target_arch = "wasm64",
         target_arch = "m68k",
         target_arch = "mips",
         target_arch = "mips64",
@@ -311,95 +312,95 @@ pub mod vm_sockets;
 #[path = "arm/xdp.rs"]
 pub mod xdp;
 #[cfg(feature = "auxvec")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/auxvec.rs"]
 pub mod auxvec;
 #[cfg(feature = "bootparam")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/bootparam.rs"]
 pub mod bootparam;
 #[cfg(feature = "btrfs")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/btrfs.rs"]
 pub mod btrfs;
 #[cfg(feature = "elf_uapi")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/elf_uapi.rs"]
 pub mod elf_uapi;
 #[cfg(feature = "errno")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/errno.rs"]
 pub mod errno;
 #[cfg(feature = "general")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/general.rs"]
 pub mod general;
 #[cfg(feature = "if_arp")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/if_arp.rs"]
 pub mod if_arp;
 #[cfg(feature = "if_ether")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/if_ether.rs"]
 pub mod if_ether;
 #[cfg(feature = "if_packet")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/if_packet.rs"]
 pub mod if_packet;
 #[cfg(feature = "if_tun")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/if_tun.rs"]
 pub mod if_tun;
 #[cfg(feature = "image")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/image.rs"]
 pub mod image;
 #[cfg(feature = "io_uring")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/io_uring.rs"]
 pub mod io_uring;
 #[cfg(feature = "ioctl")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/ioctl.rs"]
 pub mod ioctl;
 #[cfg(feature = "landlock")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/landlock.rs"]
 pub mod landlock;
 #[cfg(feature = "loop_device")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/loop_device.rs"]
 pub mod loop_device;
 #[cfg(feature = "mempolicy")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/mempolicy.rs"]
 pub mod mempolicy;
 #[cfg(feature = "net")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/net.rs"]
 pub mod net;
 #[cfg(feature = "netlink")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/netlink.rs"]
 pub mod netlink;
 #[cfg(feature = "prctl")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/prctl.rs"]
 pub mod prctl;
 #[cfg(feature = "ptrace")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/ptrace.rs"]
 pub mod ptrace;
 #[cfg(feature = "system")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/system.rs"]
 pub mod system;
 #[cfg(feature = "vm_sockets")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/vm_sockets.rs"]
 pub mod vm_sockets;
 #[cfg(feature = "xdp")]
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "wasm64"))]
 #[path = "aarch64/xdp.rs"]
 pub mod xdp;
 #[cfg(feature = "auxvec")]
