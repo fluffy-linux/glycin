@@ -61,6 +61,13 @@ else
   cargo_profile = 'dev'
 endif
 
+if get_option('triplet') != ''
+  # cargo puts what it builds for a machine that is named into a directory of
+  # that name
+  cargo_env.set('CARGO_BUILD_TARGET', get_option('triplet'))
+  rust_target = get_option('triplet') / rust_target
+endif
+
 introspection = (get_option('introspection') or get_option('vapi') or get_option('capi_docs'))
 
 if get_option('introspection') != introspection

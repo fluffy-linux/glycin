@@ -15,6 +15,12 @@ option(
   value: 'release',
 )
 
+option(
+  'triplet',
+  type: 'string',
+  description: 'The machine to build for, by the name that rustc knows it by. By default, the one that builds.',
+)
+
 # glycin loaders
 
 option(
