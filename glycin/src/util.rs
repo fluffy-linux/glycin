@@ -77,21 +77,17 @@ pub enum RunEnvironment {
     FlatpakDevel,
 }
 
+static RUN_ENVIRONMENT: AsyncMutex<Option<RunEnvironment>> = new_async_mutex(None);
+
 impl RunEnvironment {
     pub async fn cached() -> Self {
-        static RUN_ENVIRONMENT: AsyncMutex<Option<RunEnvironment>> = new_async_mutex(None);
-
         let mut run_environment = RUN_ENVIRONMENT.lock().await;
 
         if let Some(result) = *run_environment {
             result
         } else {
-            let run_env = if let Some(devel) = flatpak_devel().await {
-                if devel {
-                    Self::FlatpakDevel
-                } else {
-                    Self::Flatpak
-                }
+            let run_env = if let Some(flatpak) = Self::flatpak().await {
+                flatpak
             } else if Sandbox::check_bwrap_syscalls_blocked().await {
                 Self::HostBwrapSyscallsBlocked
             } else {
@@ -101,6 +97,30 @@ impl RunEnvironment {
             *run_environment = Some(run_env);
             run_env
         }
+    }
+
+    /// The same without a test of bwrap: `None` if it would be needed
+    pub async fn untested() -> Option<Self> {
+        let mut run_environment = RUN_ENVIRONMENT.lock().await;
+
+        if run_environment.is_none() {
+            *run_environment = Self::flatpak().await;
+        }
+
+        *run_environment
+    }
+
+    /// Remembers that bwrap has started a loader or editor
+    pub async fn set_bwrap_works() {
+        RUN_ENVIRONMENT.lock().await.get_or_insert(Self::Host);
+    }
+
+    async fn flatpak() -> Option<Self> {
+        Some(if flatpak_devel().await? {
+            Self::FlatpakDevel
+        } else {
+            Self::Flatpak
+        })
     }
 }
 

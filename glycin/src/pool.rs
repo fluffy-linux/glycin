@@ -12,8 +12,8 @@ use gio::prelude::*;
 
 use crate::config::{ConfigEntry, ConfigEntryHash};
 use crate::dbus::ZbusProxy;
-use crate::util::{AsyncMutex, TimerHandle, spawn_timeout};
-use crate::{Error, SandboxMechanism, config, dbus};
+use crate::util::{AsyncMutex, RunEnvironment, TimerHandle, spawn_timeout};
+use crate::{Error, SandboxMechanism, SandboxSelector, config, dbus};
 
 #[derive(Debug)]
 pub struct PooledProcess<P: ZbusProxy<'static> + 'static> {
@@ -117,13 +117,14 @@ impl Pool {
     pub(crate) async fn get_loader(
         self: Arc<Self>,
         loader_config: config::ImageLoaderConfig,
-        sandbox_mechanism: SandboxMechanism,
+        sandbox_selector: SandboxSelector,
         base_dir: Option<PathBuf>,
         cancellable: &gio::Cancellable,
     ) -> Result<
         (
             Arc<PooledProcess<dbus::LoaderProxy<'static>>>,
             Arc<UsageTracker>,
+            SandboxMechanism,
         ),
         Error,
     > {
@@ -131,10 +132,10 @@ impl Pool {
 
         let pp = self
             .clone()
-            .get_process(
+            .get_sandboxed_process(
                 pooled_loaders,
                 ConfigEntry::Loader(loader_config.clone()),
-                sandbox_mechanism,
+                sandbox_selector,
                 base_dir,
                 cancellable,
             )
@@ -146,13 +147,14 @@ impl Pool {
     pub(crate) async fn get_editor(
         self: Arc<Self>,
         editor_config: config::ImageEditorConfig,
-        sandbox_mechanism: SandboxMechanism,
+        sandbox_selector: SandboxSelector,
         base_dir: Option<PathBuf>,
         cancellable: &gio::Cancellable,
     ) -> Result<
         (
             Arc<PooledProcess<dbus::EditorProxy<'static>>>,
             Arc<UsageTracker>,
+            SandboxMechanism,
         ),
         Error,
     > {
@@ -160,16 +162,73 @@ impl Pool {
 
         let pp = self
             .clone()
-            .get_process(
+            .get_sandboxed_process(
                 pooled_editors,
                 ConfigEntry::Editor(editor_config.clone()),
-                sandbox_mechanism,
+                sandbox_selector,
                 base_dir,
                 cancellable,
             )
             .await?;
 
         Ok(pp)
+    }
+
+    /// Get a process in the sandbox that the selector stands for
+    ///
+    /// Testing beforehand whether bwrap can be used would take about as long as
+    /// starting a loader. It shows with the first process as well. Only if that
+    /// one ends early bwrap is tested, and if its syscalls are blocked, the
+    /// process is started again in the way that is left.
+    async fn get_sandboxed_process<P: ZbusProxy<'static> + 'static>(
+        self: Arc<Self>,
+        pooled_processes: &AsyncMutex<BTreeMap<ConfigEntryHash, Vec<Arc<PooledProcess<P>>>>>,
+        config: config::ConfigEntry,
+        sandbox_selector: SandboxSelector,
+        base_dir: Option<PathBuf>,
+        cancellable: &gio::Cancellable,
+    ) -> Result<(Arc<PooledProcess<P>>, Arc<UsageTracker>, SandboxMechanism), Error> {
+        let known = match sandbox_selector {
+            SandboxSelector::Auto => RunEnvironment::untested().await.map(Into::into),
+            selector => Some(selector.determine_sandbox_mechanism().await),
+        };
+        let sandbox_mechanism = known.unwrap_or(SandboxMechanism::Bwrap);
+
+        let process = self
+            .clone()
+            .get_process(
+                pooled_processes,
+                config.clone(),
+                sandbox_mechanism,
+                base_dir.clone(),
+                cancellable,
+            )
+            .await;
+
+        if known.is_none() {
+            match &process {
+                Ok(_) => RunEnvironment::set_bwrap_works().await,
+                Err(Error::PrematureExit { .. }) => {
+                    let sandbox_mechanism = SandboxMechanism::detect().await;
+                    if sandbox_mechanism != SandboxMechanism::Bwrap {
+                        let (process, usage_tracker) = self
+                            .get_process(
+                                pooled_processes,
+                                config,
+                                sandbox_mechanism,
+                                base_dir,
+                                cancellable,
+                            )
+                            .await?;
+                        return Ok((process, usage_tracker, sandbox_mechanism));
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+
+        let (process, usage_tracker) = process?;
+        Ok((process, usage_tracker, sandbox_mechanism))
     }
 
     pub(crate) async fn get_process<P: ZbusProxy<'static> + 'static>(

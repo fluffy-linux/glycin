@@ -1,23 +1,23 @@
 // Copyright (c) 2024 GNOME Foundation Inc.
 
-use std::ffi::{c_int, c_void};
 use std::fs::{DirEntry, File, canonicalize};
-use std::io::{self, BufRead, BufReader, Seek};
-use std::os::fd::{AsRawFd, BorrowedFd};
+use std::io::{self, BufRead, BufReader, Read, Seek};
+use std::os::fd::{AsRawFd, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
 use std::sync::Arc;
 
 use gio::glib;
 use libseccomp::error::SeccompError;
 use libseccomp::{ScmpAction, ScmpFilterContext, ScmpSyscall};
 use memfd::{Memfd, MemfdOptions};
-use nix::libc::siginfo_t;
 use nix::sys::resource;
 
 use crate::config::{ConfigEntry, ImageLoaderConfig};
+#[cfg(target_env = "gnu")]
+use crate::spawn;
 use crate::util::{self, AsyncMutex, new_async_mutex, spawn_blocking};
 use crate::{Error, SandboxMechanism};
 
@@ -183,9 +183,99 @@ static_assertions::assert_impl_all!(Sandbox: Send, Sync);
 
 pub struct SpawnedSandbox {
     pub command: Command,
+    pub start: Start,
     // Keep seccomp fd alive until process exits
     pub _seccomp_fd: Option<Memfd>,
     pub _dbus_socket: UnixStream,
+}
+
+/// How the command is started
+pub enum Start {
+    /// By the command itself
+    Command,
+    /// By `posix_spawn`, without a fork. The command has the arguments, but not
+    /// what bwrap needs besides.
+    #[cfg(target_env = "gnu")]
+    Bwrap(spawn::Bwrap),
+}
+
+pub enum Child {
+    Command(std::process::Child),
+    #[cfg(target_env = "gnu")]
+    Bwrap(spawn::Child),
+}
+
+impl SpawnedSandbox {
+    /// Runs the command to its end
+    fn output(self) -> io::Result<Output> {
+        let Self {
+            mut command, start, ..
+        } = self;
+        let mut child = start.spawn(&mut command)?;
+
+        let read = |stdio: Option<Box<dyn Read + Send>>| {
+            let mut data = Vec::new();
+            stdio.map_or(Ok(0), |mut x| x.read_to_end(&mut data))?;
+            io::Result::Ok(data)
+        };
+        let stdout = child.take_stdout().map(|x| Box::new(x) as _);
+        let stderr = child.take_stderr().map(|x| Box::new(x) as _);
+        // Both at the same time, since nobody knows which one it fills first
+        let (stdout, stderr) = std::thread::scope(|scope| {
+            let stderr = scope.spawn(|| read(stderr));
+            (read(stdout), stderr.join())
+        });
+
+        Ok(Output {
+            status: child.wait()?,
+            stdout: stdout?,
+            stderr: stderr.map_err(|_| io::Error::other("Reading stderr failed"))??,
+        })
+    }
+}
+
+impl Start {
+    pub fn spawn(self, command: &mut Command) -> io::Result<Child> {
+        match self {
+            Self::Command => command.spawn().map(Child::Command),
+            #[cfg(target_env = "gnu")]
+            Self::Bwrap(bwrap) => bwrap.spawn(command).map(Child::Bwrap),
+        }
+    }
+}
+
+impl Child {
+    pub fn id(&self) -> u32 {
+        match self {
+            Self::Command(child) => child.id(),
+            #[cfg(target_env = "gnu")]
+            Self::Bwrap(child) => child.id(),
+        }
+    }
+
+    pub fn take_stdout(&mut self) -> Option<ChildStdout> {
+        match self {
+            Self::Command(child) => child.stdout.take(),
+            #[cfg(target_env = "gnu")]
+            Self::Bwrap(child) => child.stdout.take(),
+        }
+    }
+
+    pub fn take_stderr(&mut self) -> Option<ChildStderr> {
+        match self {
+            Self::Command(child) => child.stderr.take(),
+            #[cfg(target_env = "gnu")]
+            Self::Bwrap(child) => child.stderr.take(),
+        }
+    }
+
+    pub fn wait(&mut self) -> io::Result<ExitStatus> {
+        match self {
+            Self::Command(child) => child.wait(),
+            #[cfg(target_env = "gnu")]
+            Self::Bwrap(child) => child.wait(),
+        }
+    }
 }
 
 static_assertions::assert_impl_all!(SpawnedSandbox: Send, Sync);
@@ -213,6 +303,11 @@ impl Sandbox {
     }
 
     pub async fn spawn(self) -> Result<SpawnedSandbox, Error> {
+        #[cfg(target_env = "gnu")]
+        if self.sandbox_mechanism == SandboxMechanism::Bwrap {
+            return self.spawn_bwrap().await;
+        }
+
         let dbus_fd = self.dbus_socket.as_raw_fd();
 
         let mut shared_fds = Vec::new();
@@ -220,7 +315,17 @@ impl Sandbox {
         let (mut command, seccomp_fd) = match self.sandbox_mechanism {
             SandboxMechanism::Bwrap => {
                 let seccomp_memfd = Self::seccomp_export_bpf(&self.seccomp_filter()?)?;
-                let command = self.bwrap_command(&seccomp_memfd).await?;
+                let mut command = self.bwrap_command(seccomp_memfd.as_raw_fd()).await?;
+                command.arg(self.exec());
+
+                // Set sandbox memory limit
+                #[cfg(not(target_env = "gnu"))]
+                unsafe {
+                    command.pre_exec(|| {
+                        Self::set_memory_limit();
+                        Ok(())
+                    });
+                }
 
                 shared_fds.push(seccomp_memfd.as_raw_fd());
 
@@ -279,12 +384,38 @@ impl Sandbox {
 
         Ok(SpawnedSandbox {
             command,
+            start: Start::Command,
             _seccomp_fd: seccomp_fd,
             _dbus_socket: self.dbus_socket,
         })
     }
 
-    async fn bwrap_command(&self, seccomp_memfd: &Memfd) -> Result<Command, Error> {
+    /// The same for bwrap, which can be started without a fork
+    #[cfg(target_env = "gnu")]
+    async fn spawn_bwrap(self) -> Result<SpawnedSandbox, Error> {
+        let seccomp_memfd = Self::seccomp_export_bpf(&self.seccomp_filter()?)?;
+        let mut command = self.bwrap_command(spawn::SECCOMP_FD).await?;
+        let start = Start::Bwrap(spawn::Bwrap::new(
+            &self.dbus_socket,
+            seccomp_memfd.as_file(),
+            command.get_args().count(),
+            Self::memory_limit(),
+        )?);
+
+        command.arg(self.exec());
+        command.arg("--dbus-fd");
+        command.arg(spawn::DBUS_FD.to_string());
+
+        Ok(SpawnedSandbox {
+            command,
+            start,
+            _seccomp_fd: Some(seccomp_memfd),
+            _dbus_socket: self.dbus_socket,
+        })
+    }
+
+    /// bwrap with its options, to which the loader binary has to be added
+    async fn bwrap_command(&self, seccomp_fd: RawFd) -> Result<Command, Error> {
         let mut command = Command::new("bwrap");
 
         command.args([
@@ -473,18 +604,7 @@ impl Sandbox {
 
         // Configure seccomp
         command.arg("--seccomp");
-        command.arg(seccomp_memfd.as_raw_fd().to_string());
-
-        // Loader binary
-        command.arg(self.exec());
-
-        // Set sandbox memory limit
-        unsafe {
-            command.pre_exec(|| {
-                Self::set_memory_limit();
-                Ok(())
-            });
-        }
+        command.arg(seccomp_fd.to_string());
 
         Ok(command)
     }
@@ -623,6 +743,7 @@ impl Sandbox {
     }
 
     /// Set memory limit for the current process
+    #[cfg(not(target_env = "gnu"))]
     fn set_memory_limit() {
         let limit = Self::memory_limit();
 
@@ -721,20 +842,14 @@ impl Sandbox {
 
         let (dbus_socket, _) = UnixStream::pair()?;
         let sandbox = Self::new(SandboxMechanism::Bwrap, config_entry, dbus_socket);
+        let spawned_sandbox = sandbox.spawn().await?;
 
-        let seccomp_memfd = Self::seccomp_export_bpf(&sandbox.seccomp_filter()?)?;
-        let mut command = sandbox.bwrap_command(&seccomp_memfd).await?;
+        tracing::debug!(
+            "Testing bwrap availability with: {command:?}",
+            command = spawned_sandbox.command
+        );
 
-        unsafe {
-            command.pre_exec(|| {
-                setup_sigsys_handler();
-                Ok(())
-            })
-        };
-
-        tracing::debug!("Testing bwrap availability with: {command:?}");
-
-        let output = spawn_blocking(move || command.output()).await?;
+        let output = spawn_blocking(move || spawned_sandbox.output()).await?;
 
         tracing::debug!(
             "bwrap availability test returned: {output:?} (Signal: {signal:?}, Code: {code:?})",
@@ -842,44 +957,6 @@ impl SystemSetup {
         };
 
         Ok(())
-    }
-}
-
-#[allow(non_camel_case_types)]
-extern "C" fn sigsys_handler(_: c_int, _info: *mut siginfo_t, _: *mut c_void) {
-    libc_eprint("glycin sandbox availability test: Blocked syscall used\n");
-
-    unsafe {
-        libc::exit(128 + libc::SIGSYS);
-    }
-}
-
-fn setup_sigsys_handler() {
-    let mut mask = nix::sys::signal::SigSet::empty();
-    mask.add(nix::sys::signal::Signal::SIGSYS);
-
-    let sigaction = nix::sys::signal::SigAction::new(
-        nix::sys::signal::SigHandler::SigAction(sigsys_handler),
-        nix::sys::signal::SaFlags::SA_SIGINFO,
-        mask,
-    );
-
-    unsafe {
-        if nix::sys::signal::sigaction(nix::sys::signal::Signal::SIGSYS, &sigaction).is_err() {
-            libc_eprint(
-                "glycin sandbox availability test: Failed to init syscall failure signal handler",
-            );
-        }
-    };
-}
-
-fn libc_eprint(s: &str) {
-    unsafe {
-        libc::write(
-            libc::STDERR_FILENO,
-            s.as_ptr() as *const libc::c_void,
-            s.len(),
-        );
     }
 }
 

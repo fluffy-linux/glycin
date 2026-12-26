@@ -118,10 +118,10 @@ impl<P: ZbusProxy<'static>> RemoteProcess<P> {
                     let command_dbg = format!("{:?}", command);
 
                     tracing::debug!("Spawning loader/editor:\n    {command_dbg}");
-                    let mut child = match command.spawn() {
+                    let mut child = match spawned_sandbox.start.spawn(&mut command) {
                         Ok(mut child) => {
                             let id = child.id();
-                            let info = Ok((child.stderr.take(), child.stdout.take(), id));
+                            let info = Ok((child.take_stderr(), child.take_stdout(), id));
                             if let Err(err) = sender_child.send(info) {
                                 tracing::info!(
                                 "Failed to inform coordinating thread about process state: {err:?}"

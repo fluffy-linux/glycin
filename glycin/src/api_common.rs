@@ -21,12 +21,7 @@ pub enum SandboxMechanism {
 
 impl SandboxMechanism {
     pub async fn detect() -> Self {
-        match RunEnvironment::cached().await {
-            RunEnvironment::FlatpakDevel => Self::NotSandboxed,
-            RunEnvironment::Flatpak => Self::FlatpakSpawn,
-            RunEnvironment::Host => Self::Bwrap,
-            RunEnvironment::HostBwrapSyscallsBlocked => Self::NotSandboxed,
-        }
+        RunEnvironment::cached().await.into()
     }
 
     pub fn into_selector(self) -> SandboxSelector {
@@ -34,6 +29,17 @@ impl SandboxMechanism {
             Self::Bwrap => SandboxSelector::Bwrap,
             Self::FlatpakSpawn => SandboxSelector::FlatpakSpawn,
             Self::NotSandboxed => SandboxSelector::NotSandboxed,
+        }
+    }
+}
+
+impl From<RunEnvironment> for SandboxMechanism {
+    fn from(run_environment: RunEnvironment) -> Self {
+        match run_environment {
+            RunEnvironment::FlatpakDevel => Self::NotSandboxed,
+            RunEnvironment::Flatpak => Self::FlatpakSpawn,
+            RunEnvironment::Host => Self::Bwrap,
+            RunEnvironment::HostBwrapSyscallsBlocked => Self::NotSandboxed,
         }
     }
 }
@@ -153,7 +159,6 @@ impl Source {
 #[derive(Debug)]
 pub(crate) struct ProcessBasics<T> {
     pub mime_type: MimeType,
-    pub sandbox_mechanism: SandboxMechanism,
     pub config_entry: T,
     pub g_file_worker: Option<GFileWorker>,
     pub base_dir: Option<PathBuf>,
@@ -194,7 +199,6 @@ pub(crate) async fn spin_up<T: GetConfig + Clone>(
     source: Source,
     use_expose_base_dir: bool,
     cancellable: &gio::Cancellable,
-    sandbox_selector: &SandboxSelector,
 ) -> Result<ProcessBasics<T>, Error> {
     let file = source.file();
 
@@ -210,13 +214,10 @@ pub(crate) async fn spin_up<T: GetConfig + Clone>(
         None
     };
 
-    let sandbox_mechanism = sandbox_selector.determine_sandbox_mechanism().await;
-
     Ok(ProcessBasics {
         config_entry,
         base_dir,
         mime_type,
-        sandbox_mechanism,
         g_file_worker: Some(g_file_worker),
     })
 }
@@ -227,13 +228,12 @@ pub(crate) async fn spin_up_editor<'a>(
     cancellable: &gio::Cancellable,
     sandbox_selector: &SandboxSelector,
 ) -> Result<RemoteProcessContext<EditorProxy<'static>>, Error> {
-    let process_basics =
-        spin_up::<ImageEditorConfig>(source, false, cancellable, sandbox_selector).await?;
+    let process_basics = spin_up::<ImageEditorConfig>(source, false, cancellable).await?;
 
-    let (process, usage_tracker) = pool
+    let (process, usage_tracker, sandbox_mechanism) = pool
         .get_editor(
             process_basics.config_entry,
-            process_basics.sandbox_mechanism,
+            *sandbox_selector,
             process_basics.base_dir,
             cancellable,
         )
@@ -243,7 +243,7 @@ pub(crate) async fn spin_up_editor<'a>(
         process,
         g_file_worker: process_basics.g_file_worker,
         mime_type: process_basics.mime_type,
-        sandbox_mechanism: process_basics.sandbox_mechanism,
+        sandbox_mechanism,
         usage_tracker,
     })
 }
@@ -255,10 +255,9 @@ pub(crate) async fn spin_up_encoder<'a>(
     sandbox_selector: &SandboxSelector,
 ) -> Result<RemoteProcessContext<EditorProxy<'static>>, Error> {
     let config_entry = Config::cached().await.editor(&mime_type)?.clone();
-    let sandbox_mechanism = sandbox_selector.determine_sandbox_mechanism().await;
 
-    let (process, usage_tracker) = pool
-        .get_editor(config_entry, sandbox_mechanism, None, cancellable)
+    let (process, usage_tracker, sandbox_mechanism) = pool
+        .get_editor(config_entry, *sandbox_selector, None, cancellable)
         .await?;
 
     Ok(RemoteProcessContext {
@@ -277,14 +276,13 @@ pub(crate) async fn spin_up_loader<'a>(
     cancellable: &gio::Cancellable,
     sandbox_selector: &SandboxSelector,
 ) -> Result<RemoteProcessContext<LoaderProxy<'static>>, Error> {
-    let process_basics =
-        spin_up(source, use_expose_base_dir, cancellable, sandbox_selector).await?;
+    let process_basics = spin_up(source, use_expose_base_dir, cancellable).await?;
 
-    let (process, usage_tracker) = pool
+    let (process, usage_tracker, sandbox_mechanism) = pool
         .clone()
         .get_loader(
             process_basics.config_entry,
-            process_basics.sandbox_mechanism,
+            *sandbox_selector,
             process_basics.base_dir,
             cancellable,
         )
@@ -295,7 +293,7 @@ pub(crate) async fn spin_up_loader<'a>(
         usage_tracker,
         g_file_worker: process_basics.g_file_worker,
         mime_type: process_basics.mime_type,
-        sandbox_mechanism: process_basics.sandbox_mechanism,
+        sandbox_mechanism,
     })
 }
 

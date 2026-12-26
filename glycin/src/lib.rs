@@ -74,6 +74,8 @@ mod icc;
 mod orientation;
 mod pool;
 mod sandbox;
+#[cfg(target_env = "gnu")]
+mod spawn;
 mod util;
 
 #[cfg(feature = "gobject")]
