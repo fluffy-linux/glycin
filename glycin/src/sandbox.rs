@@ -421,6 +421,9 @@ impl Sandbox {
         command.args([
             "--unshare-all",
             "--die-with-parent",
+            // A loader has no children that somebody else would have to wait for, and
+            // so needs no process of bwrap's beside it
+            "--as-pid-1",
             // change working directory to something that exists
             "--chdir",
             "/",
