@@ -5,7 +5,36 @@ use std::ptr::NonNull;
 use std::sync::OnceLock;
 
 use fontconfig_sys as fc;
+use fontconfig_sys::statics::LIB_RESULT;
 
+/// What the UAPI Group's ELF dlopen metadata asks for, for who packages this
+const NOTE: &[u8] = b"[{\"feature\":\"fontconfig\",\
+    \"description\":\"Fonts for loaders that draw text\",\
+    \"priority\":\"suggested\",\"soname\":[\"libfontconfig.so.1\"]}]\0";
+
+#[repr(C, align(4))]
+struct ElfNote {
+    name_size: u32,
+    desc_size: u32,
+    kind: u32,
+    name: [u8; 4],
+    desc: [u8; NOTE.len()],
+}
+
+#[used]
+#[unsafe(link_section = ".note.dlopen")]
+static ELF_NOTE: ElfNote = ElfNote {
+    name_size: 4,
+    desc_size: NOTE.len() as u32,
+    kind: 0x407c0c0a,
+    name: *b"FDO\0",
+    desc: *NOTE.first_chunk().unwrap(),
+};
+
+/// The directories that fontconfig uses, for the sandbox of a loader that draws
+/// text
+///
+/// The library is opened for the first such loader, and needed for no other.
 pub fn cached_paths() -> &'static Option<BTreeSet<PathBuf>> {
     static DIRS: OnceLock<Option<BTreeSet<PathBuf>>> = OnceLock::new();
 
@@ -13,28 +42,36 @@ pub fn cached_paths() -> &'static Option<BTreeSet<PathBuf>> {
 }
 
 fn dirs() -> Option<BTreeSet<PathBuf>> {
+    let lib = LIB_RESULT
+        .as_ref()
+        .inspect_err(|err| tracing::warn!("fontconfig: {err}"))
+        .ok()?;
+
     unsafe {
-        if fc::FcInit() != 1 {
+        if (lib.FcInit)() != 1 {
             return None;
         }
-        let config = NonNull::new(fc::FcConfigGetCurrent())?.as_ptr();
+        let config = NonNull::new((lib.FcConfigGetCurrent)())?.as_ptr();
 
-        let mut paths = cache_dirs(config)?;
-        paths.append(&mut config_files_and_dirs(config)?);
-        paths.append(&mut font_dirs(config)?);
+        let mut paths = cache_dirs(lib, config)?;
+        paths.append(&mut config_files_and_dirs(lib, config)?);
+        paths.append(&mut font_dirs(lib, config)?);
 
         Some(paths)
     }
 }
 
-unsafe fn cache_dirs(config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
-    unsafe { str_list_to_set(fc::FcConfigGetCacheDirs(config)) }
+unsafe fn cache_dirs(lib: &fc::Fc, config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
+    unsafe { str_list_to_set(lib, (lib.FcConfigGetCacheDirs)(config)) }
 }
 
-unsafe fn config_files_and_dirs(config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
+unsafe fn config_files_and_dirs(
+    lib: &fc::Fc,
+    config: *mut fc::FcConfig,
+) -> Option<BTreeSet<PathBuf>> {
     unsafe {
-        let config_dirs = str_list_to_set(fc::FcConfigGetConfigDirs(config))?;
-        let all_config_files = str_list_to_set(fc::FcConfigGetConfigFiles(config))?;
+        let config_dirs = str_list_to_set(lib, (lib.FcConfigGetConfigDirs)(config))?;
+        let all_config_files = str_list_to_set(lib, (lib.FcConfigGetConfigFiles)(config))?;
 
         let mut config_files_without_confd = all_config_files
             .into_iter()
@@ -50,9 +87,9 @@ unsafe fn config_files_and_dirs(config: *mut fc::FcConfig) -> Option<BTreeSet<Pa
     }
 }
 
-unsafe fn font_dirs(config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
+unsafe fn font_dirs(lib: &fc::Fc, config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
     unsafe {
-        let font_dirs = str_list_to_set(fc::FcConfigGetFontDirs(config))?;
+        let font_dirs = str_list_to_set(lib, (lib.FcConfigGetFontDirs)(config))?;
 
         Some(
             font_dirs
@@ -63,12 +100,12 @@ unsafe fn font_dirs(config: *mut fc::FcConfig) -> Option<BTreeSet<PathBuf>> {
     }
 }
 
-unsafe fn str_list_to_set(list: *mut fc::FcStrList) -> Option<BTreeSet<PathBuf>> {
+unsafe fn str_list_to_set(lib: &fc::Fc, list: *mut fc::FcStrList) -> Option<BTreeSet<PathBuf>> {
     unsafe {
         let list = NonNull::new(list)?.as_ptr();
         let mut vec = BTreeSet::new();
         loop {
-            let s = fc::FcStrListNext(list);
+            let s = (lib.FcStrListNext)(list);
             if s.is_null() {
                 break;
             } else if let Ok(cs) = CStr::from_ptr(s as *const c_char).to_str() {
@@ -78,7 +115,7 @@ unsafe fn str_list_to_set(list: *mut fc::FcStrList) -> Option<BTreeSet<PathBuf>>
             }
         }
 
-        fc::FcStrListDone(list);
+        (lib.FcStrListDone)(list);
 
         Some(vec)
     }

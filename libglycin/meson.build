@@ -3,7 +3,6 @@ if not get_option('libglycin') and not get_option('libglycin-gtk4')
 endif
 
 libglycin_deps = [
-    dependency('fontconfig', version: fontconfig_req),
     dependency('gio-2.0', version: gio_req),
     dependency('libseccomp', version: seccomp_req),
     dependency('lcms2', version: lcms2_req),
