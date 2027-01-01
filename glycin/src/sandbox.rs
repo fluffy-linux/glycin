@@ -166,6 +166,8 @@ const ALLOWED_SYSCALLS_FONTCONFIG: &[&str] = &[
     "rename",
     "renameat",
     "renameat2",
+    "symlink",
+    "symlinkat",
     "unlink",
     "unlinkat",
 ];
